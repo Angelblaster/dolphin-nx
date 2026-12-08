@@ -293,9 +293,8 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build pkg-config git ca-certificates \
-            gettext python3 zip unzip libarchive-tools xz-utils
+            gettext python3 python3-mako bison flex zip unzip libarchive-tools xz-utils
           cmake --version
-          "$DEVKITA64/bin/aarch64-none-elf-gcc" --version | head -1
 
       - name: 패치 저장소 체크아웃
         uses: actions/checkout@v4
@@ -313,7 +312,8 @@ jobs:
         run: |
           # 필요한 포트 라이브러리는 devkitpro/devkita64 이미지에 들어 있다. 패키지 서버가
           # GitHub 러너의 요청을 거부(403)하는 일이 잦으므로 동기화 실패는 경고로만 처리한다.
-          if dkp-pacman -Sy --noconfirm; then
+          # 원본의 PGO 프로파일은 최신 devkitA64(GCC 16.1)에 맞춰져 있어, 가능하면 툴체인을 올린다.
+          if dkp-pacman -Syu --noconfirm; then
             for pkg in switch-pkg-config switch-sdl2 switch-sdl2_ttf switch-sdl2_image \
                        switch-curl switch-mbedtls switch-zlib switch-libzstd switch-bzip2 \
                        switch-freetype switch-harfbuzz switch-libpng switch-libjpeg-turbo \
@@ -323,6 +323,8 @@ jobs:
           else
             echo "::warning::devkitPro 패키지 서버 동기화 실패 - 이미지에 포함된 라이브러리로 진행"
           fi
+          "$DEVKITA64/bin/aarch64-none-elf-gcc" --version | sed -n '1p'
+          dkp-pacman -Q devkitA64 libnx deko3d 2>/dev/null || true
           lib="$DEVKITPRO/portlibs/switch/lib"
           for f in libSDL2.a libSDL2_ttf.a libSDL2_image.a libcurl.a libexpat.a libntfs-3g.a \
                    libharfbuzz.a libfreetype.a libwebp.a libmbedtls.a; do
