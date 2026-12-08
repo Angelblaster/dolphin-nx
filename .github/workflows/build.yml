@@ -96,7 +96,8 @@ jobs:
             dkp-pacman -Rdd --noconfirm switch-mesa
           fi
           dkp-pacman -Sy --noconfirm --needed \
-            switch-pkg-config switch-zlib switch-libzstd switch-libexpat switch-libdrm_nouveau
+            switch-pkg-config switch-zlib switch-libzstd switch-libexpat switch-libdrm_nouveau \
+            || echo "::warning::devkitPro 패키지 서버 동기화 실패 - 이미지에 포함된 라이브러리로 진행"
 
       - name: SPIRV-Tools 빌드
         if: steps.cache.outputs.cache-hit != 'true'
@@ -308,17 +309,35 @@ jobs:
           key: mesa-sdk-${{ env.MESA_COMMIT }}-v1
           fail-on-cache-miss: true
 
-      - name: 스위치 포트 라이브러리 설치
+      - name: 스위치 포트 라이브러리 확인
         run: |
-          dkp-pacman -Sy --noconfirm
-          for pkg in switch-pkg-config switch-sdl2 switch-sdl2_ttf switch-sdl2_image \
-                     switch-curl switch-mbedtls switch-zlib switch-libzstd switch-bzip2 \
-                     switch-freetype switch-harfbuzz switch-libpng switch-libjpeg-turbo \
-                     switch-libwebp switch-libexpat switch-libelf switch-ntfs-3g \
-                     switch-lwext4 switch-libdrm_nouveau; do
-            dkp-pacman -S --noconfirm --needed "$pkg" || echo "::warning::$pkg 설치 실패 (없어도 되는 패키지일 수 있음)"
+          # 필요한 포트 라이브러리는 devkitpro/devkita64 이미지에 들어 있다. 패키지 서버가
+          # GitHub 러너의 요청을 거부(403)하는 일이 잦으므로 동기화 실패는 경고로만 처리한다.
+          if dkp-pacman -Sy --noconfirm; then
+            for pkg in switch-pkg-config switch-sdl2 switch-sdl2_ttf switch-sdl2_image \
+                       switch-curl switch-mbedtls switch-zlib switch-libzstd switch-bzip2 \
+                       switch-freetype switch-harfbuzz switch-libpng switch-libjpeg-turbo \
+                       switch-libwebp switch-libexpat switch-ntfs-3g; do
+              dkp-pacman -S --noconfirm --needed "$pkg" || echo "::warning::$pkg 설치 실패"
+            done
+          else
+            echo "::warning::devkitPro 패키지 서버 동기화 실패 - 이미지에 포함된 라이브러리로 진행"
+          fi
+          lib="$DEVKITPRO/portlibs/switch/lib"
+          for f in libSDL2.a libSDL2_ttf.a libSDL2_image.a libcurl.a libexpat.a libntfs-3g.a \
+                   libharfbuzz.a libfreetype.a libwebp.a libmbedtls.a; do
+            test -f "$lib/$f" || { echo "필수 라이브러리 $f 가 없습니다" >&2; exit 1; }
           done
-          ls "$DEVKITPRO/portlibs/switch/lib" | head -200
+          # 원본은 libelf.a 를 링크 목록에 넣지만 devkitPro 에는 해당 패키지가 없다. 여기서 빌드한
+          # Mesa 는 libelf 없이 구성되어 그 심볼을 쓰지 않으므로 빈 아카이브로 자리만 채운다.
+          if [ ! -f "$lib/libelf.a" ]; then
+            tmp="$(mktemp -d)"
+            echo 'void __dolphin_ko_libelf_stub(void) {}' > "$tmp/stub.c"
+            "$DEVKITA64/bin/aarch64-none-elf-gcc" -c "$tmp/stub.c" -o "$tmp/stub.o"
+            "$DEVKITA64/bin/aarch64-none-elf-ar" rcs "$lib/libelf.a" "$tmp/stub.o"
+            rm -rf "$tmp"
+            echo "libelf.a 자리 채움 아카이브 생성"
+          fi
 
       - name: 원본 dolphin-nx 소스 받기
         run: |
