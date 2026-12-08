@@ -22,11 +22,14 @@ trap 'rm -rf -- "${WORKDIR}"' EXIT
 
 LIB="$(find "${STAGE}" -path '*/lib/libvulkan.a' | head -1)"
 echo "== libvulkan.a 진단 =="
-echo "객체 수: $("${BIN}/aarch64-none-elf-ar" t "${LIB}" | wc -l)"
-echo "앞쪽 객체:"; "${BIN}/aarch64-none-elf-ar" t "${LIB}" | head -5
-echo "이름이 겹치는 객체 수: $("${BIN}/aarch64-none-elf-ar" t "${LIB}" | sort | uniq -d | wc -l)"
-echo "vk_icd 심볼 색인:"; "${BIN}/aarch64-none-elf-nm" -s "${LIB}" 2>/dev/null | grep -m6 ' in ' | grep vk_icd || \
-  "${BIN}/aarch64-none-elf-nm" -s "${LIB}" 2>/dev/null | grep -m6 'vk_icd' || true
+(
+  set +o pipefail
+  members="$("${BIN}/aarch64-none-elf-ar" t "${LIB}")"
+  echo "객체 수: $(printf '%s\n' "${members}" | wc -l)"
+  echo "앞쪽 객체: $(printf '%s\n' "${members}" | sed -n '1,3p' | tr '\n' ' ')"
+  echo "vulkan-dispatch.o 위치: $(printf '%s\n' "${members}" | grep -n -x 'vulkan-dispatch.o' | cut -d: -f1 | tr '\n' ' ')"
+  echo "이름이 겹치는 객체 수: $(printf '%s\n' "${members}" | sort | uniq -d | wc -l)"
+) || true
 
 if bash "${ORIGINAL}" "${WORKDIR}/mesa-sdk.zip" "${OUT}" 2> "${WORKDIR}/first.log"; then
   echo "원본 준비 스크립트 성공"
