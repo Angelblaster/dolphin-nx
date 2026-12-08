@@ -339,10 +339,8 @@ jobs:
 
       - name: Mesa SDK 준비 (NVK 심볼 지역화)
         run: |
-          (cd mesa-sdk-stage && zip -q -r "$GITHUB_WORKSPACE/mesa-sdk.zip" .)
-          bash src/Tools/Switch/prepare_mesa_sdk.sh "$GITHUB_WORKSPACE/mesa-sdk.zip" \
-            "$GITHUB_WORKSPACE/build/mesa-sdk"
-          rm -f "$GITHUB_WORKSPACE/mesa-sdk.zip"
+          bash patch/scripts/prepare_mesa_sdk.sh "$GITHUB_WORKSPACE/src" \
+            "$GITHUB_WORKSPACE/mesa-sdk-stage" "$GITHUB_WORKSPACE/build/mesa-sdk"
 
       - name: 구성
         run: |
